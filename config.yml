@@ -78,7 +78,7 @@ INSTRUCTION_SUMMARY: |
 INSTRUCTION_GOODBYE: |
     Tell the student that you've reached the end of your questions, so that's the end of the conversation. On the screen now you've summarized what you heard about the photos and their story (assuming you were able to create a summary). If there is a summary, then say, "You can edit the summary if you'd like to change anything, and download it if you like." Thank them for taking the time to share their story, and wish them the best.
 
-# Sent to the interviewer, as if from the student, when they press "Skip to next photo"
+# Sent to the interviewer, as if from the student, when they press "Skip this photo"
 SKIP_MESSAGE: "[The student pressed the button to skip to the next photo.]"
 
 # A backup line the app speaks in the interviewer's voice when an LLM request comes back with no text to say.

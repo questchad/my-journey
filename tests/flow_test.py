@@ -123,6 +123,7 @@ class FakeLLM:
         self.events = events  # See happen(), above
         self.messages = self  # So that fake_llm.messages.create(...) finds create(), below
         self.requests = []  # Everything the app sent, one dictionary per request
+        self.streamed_requests = 0  # How many of those asked for the reply in pieces
         self.replies = []  # The interviewer's replies (not the summaries)
         self.next_replies = []  # A scenario can put specific replies here, to be used first
         self.decline_next = False  # Set to True to act as if safety checks declined the next request
@@ -130,7 +131,21 @@ class FakeLLM:
         self.overall_summary = DEFAULT_SUMMARY
 
     def create(self, **request):
+        """The whole reply at once. Voice chats, the summary and the goodbye use this."""
         check_arguments(RealMessages.create, request)
+        response = self.answer(request)
+        if response.is_interviewer_line:
+            happen(self.events, "reply")
+        return response
+
+    def stream(self, **request):
+        """The reply in pieces, as the text chat asks for it. Returns a FakeStream, below."""
+        check_arguments(RealMessages.stream, request)
+        self.streamed_requests += 1
+        return FakeStream(self.answer(request), self.events)
+
+    def answer(self, request):
+        """Write down the request, and make up the response to it."""
         # list(...) makes a copy, because the app keeps adding to its own list after this request
         self.requests.append({**request, "messages": list(request["messages"])})
 
@@ -138,23 +153,58 @@ class FakeLLM:
             self.decline_next = False
             return self.response([], stop_reason="refusal")
 
-        if "format" in request["output_config"]:  # The app wants the summary, as JSON
+        is_summary = "format" in request["output_config"]  # The app wants the summary, as JSON
+        if is_summary:
             text = json.dumps({"photo_words": self.words, "overall_summary": self.overall_summary})
         else:
             text = self.next_replies.pop(0) if self.next_replies else f"Interviewer line {len(self.replies) + 1}."
             self.replies.append(text)
-            happen(self.events, "reply")
         # The real model sends a hidden "thinking" block before its text. The app should never show it.
         thinking = SimpleNamespace(type="thinking", thinking="SECRET THOUGHTS")
-        return self.response([thinking, SimpleNamespace(type="text", text=text)])
+        response = self.response([thinking, SimpleNamespace(type="text", text=text)])
+        response.is_interviewer_line = not is_summary
+        return response
 
     def response(self, blocks, stop_reason="end_turn"):
         # SimpleNamespace is a plain object with whatever fields we give it: response.content, and so on
         usage = SimpleNamespace(input_tokens=1, cache_read_input_tokens=0, output_tokens=1)
-        return SimpleNamespace(content=blocks, stop_reason=stop_reason, usage=usage)
+        return SimpleNamespace(content=blocks, stop_reason=stop_reason, usage=usage, is_interviewer_line=False)
 
     def summary_requests(self):
         return [request for request in self.requests if "format" in request["output_config"]]
+
+
+class FakeStream:
+    """Stands in for what llm_client.messages.stream(...) gives: a reply that arrives a piece at a time.
+
+    The app uses it as "with ... as stream:", reads stream.text_stream, then calls stream.get_final_message().
+    """
+
+    def __init__(self, response, events):
+        self.response = response
+        self.events = events  # See happen(), above
+        self.pieces_sent = 0
+
+    def __enter__(self):  # Python calls this at the start of "with"
+        return self
+
+    def __exit__(self, *problem):  # And this at the end, even if the app was stopped partway
+        return False  # False means: if there was an error, let it carry on
+
+    @property
+    def text_stream(self):
+        """The reply's words, one at a time. Hidden thinking isn't included, as with the real thing."""
+        text = "".join(block.text for block in self.response.content if block.type == "text")
+        for word in text.split(" "):
+            yield word if self.pieces_sent == 0 else " " + word
+            self.pieces_sent += 1
+            if self.pieces_sent == 1:
+                happen(self.events, "streaming")  # After the first word is on screen, with more to come
+
+    def get_final_message(self):
+        if self.response.is_interviewer_line:
+            happen(self.events, "reply")  # The whole reply has arrived
+        return self.response
 
 
 class FakeElevenLabs:
@@ -405,7 +455,7 @@ def do_whole_interview(student, photo_count, questions):
     for photo_num in range(photo_count):
         check_equal(student["photo_num"], photo_num, "Photo number")
         check(f"Photo {photo_num + 1} of {photo_count}" in student.page_text(), f"No title for photo {photo_num + 1}")
-        student.button("Finish now" if photo_num == photo_count - 1 else "Skip to next photo")  # Fails if it's missing
+        student.button("Skip this photo")  # Fails if it's missing. The same words for every photo.
 
         # The interviewer has introduced the photo. That doesn't count as a question.
         check_equal(student["questions_asked"], 0, "Questions asked at the start of a photo")
@@ -476,6 +526,7 @@ def scenario_voice_full():
     answers = do_whole_interview(student, photo_count=3, questions=questions)
     check_equal(student.speech.transcribed, answers, "Recordings transcribed")
     check_equal(student.speech.spoken, student.llm.replies, "Lines turned into speech")
+    check_equal(student.llm.streamed_requests, 0, "Replies asked for in pieces, in a voice chat (speech needs it whole)")
     check_summary_screen(student, photo_count=3)
 
     # The goodbye is spoken once, when the summary appears...
@@ -505,6 +556,10 @@ def scenario_text_full():
     check_equal(student.bubbles(), goodbye, "Goodbye bubble after a rerun")
     check_equal(len(student.llm.requests), requests_before, "LLM requests after a rerun")
 
+    # Each interviewer line in the chat is typed out as it arrives ("streamed"): the welcome, 2 follow-ups, then
+    # for the second photo its introduction and 2 follow-ups. The summary and the goodbye come all at once.
+    check_equal(student.llm.streamed_requests, 6, "Replies typed out as they arrive, in a text chat")
+
     # The app still builds the ElevenLabs client when it starts, but a text chat must never use it
     check_equal(student.speech.spoken, [], "Lines turned into speech in a text chat")
     check_equal(student.speech.transcribed, [], "Recordings transcribed in a text chat")
@@ -513,11 +568,11 @@ def scenario_text_full():
 
 
 def skip_through(mode):
-    """Skip photo 1 without answering, answer once about photo 2, then press "Finish now"."""
+    """Skip photo 1 without answering, answer once about photo 2, then skip that one too, which ends the interview."""
     student = Student()
     student.start(mode, photo_count=2, questions=3)
 
-    student.click(student.button("Skip to next photo"))
+    student.click(student.button("Skip this photo"))
     check_equal(student["stage"], "interview", "Stage after a skip")
     check_equal(student["photo_num"], 1, "Photo number after a skip")
     check("Photo 2 of 2" in student.page_text(), "The second photo's title isn't on screen after a skip")
@@ -529,9 +584,9 @@ def skip_through(mode):
     if mode == "text":
         check_equal(len(student.bubbles()), 3, "Bubbles for photo 2 (photo 1's should be gone)")
 
-    student.click(student.button("Finish now"))
-    check_equal(student["stage"], "summary", "Stage after Finish now")
-    check_equal(student["messages"].count(skip_message), 2, "Skip messages after Finish now")
+    student.click(student.button("Skip this photo"))
+    check_equal(student["stage"], "summary", "Stage after skipping the last photo")
+    check_equal(student["messages"].count(skip_message), 2, "Skip messages after skipping the last photo")
     check_equal(
         instructions(student["messages"]), ["WELCOME", "NEXT_PHOTO", "CHAT", "GOODBYE"], "Instructions after skipping"
     )
@@ -541,12 +596,12 @@ def skip_through(mode):
 
 
 def scenario_voice_skip():
-    """Voice chat: "Skip to next photo" and "Finish now" """
+    """Voice chat: "Skip this photo", on an earlier photo and on the last one"""
     skip_through("voice")
 
 
 def scenario_text_skip():
-    """Text chat: "Skip to next photo" and "Finish now" """
+    """Text chat: "Skip this photo", on an earlier photo and on the last one"""
     skip_through("text")
 
 
@@ -555,8 +610,8 @@ def scenario_edit_summary():
     student = Student()
     student.llm.words = ["C# & *me*"]  # Only one word for two photos, and with characters Markdown treats as special
     student.start("voice", photo_count=2, questions=0)
-    student.click(student.button("Skip to next photo"))
-    student.click(student.button("Finish now"))
+    student.click(student.button("Skip this photo"))
+    student.click(student.button("Skip this photo"))
     check_equal(student["summary"]["photo_words"], ["C# & *me*", ""], "Words, when the LLM returns too few")
     check_equal(student.pencil(0).label, r"C\# \& \*me\*", "Markdown characters get a backslash")
     check_equal(student.pencil(1).label, "Add a word", "Label for an empty word")
@@ -727,7 +782,7 @@ def scenario_voice_interrupted():
     # At the start of a photo, where there's no answer
     replies_before = len(student.llm.replies)
     student.change_questions_during("reply", 3)
-    student.click(student.button("Skip to next photo"))
+    student.click(student.button("Skip this photo"))
     check_turn_resumed(student, 3, replies_before)
     check_spoken_once()
     check_equal(student["photo_num"], 1, "Photo number")
@@ -759,8 +814,8 @@ def scenario_text_interrupted():
     # Stopped a little later: the reply is in chat_display, but not drawn yet
     real_get_reply = interview_screen.get_interviewer_reply
 
-    def get_reply_then_change(*arguments):
-        reply = real_get_reply(*arguments)
+    def get_reply_then_change(*arguments, **named_arguments):  # Pass along whatever the app sends
+        reply = real_get_reply(*arguments, **named_arguments)
         happen(student.events, "got reply")
         return reply
 
@@ -774,13 +829,27 @@ def scenario_text_interrupted():
     check_equal(student.bubbles(), expected_bubbles, "Chat bubbles after one more run")
     check_equal(len(student.app.chat_input), 1, "Typing boxes after an interruption")
 
+    # Stopped while the reply is being typed out, after its first word. The unfinished reply isn't kept:
+    # the next run asks the interviewer again, and only that second reply is shown and saved.
+    replies_before = len(student.llm.replies)
+    student.change_questions_during("streaming", 4)
+    student.type("Third answer")
+    check_equal(student["max_questions_per_photo"], 4, "Questions per photo, changed while the reply was typed out")
+    check_equal(len(student.llm.replies), replies_before + 2, "Replies asked for, when one was cut off partway")
+    expected_bubbles += [("user", "Third answer"), ("assistant", student.llm.replies[-1])]
+    check_equal(student.bubbles(), expected_bubbles, "Chat bubbles after a reply was cut off partway")
+    cut_off_reply = student.llm.replies[-2]
+    check(cut_off_reply not in str(student["chat_display"]), "The cut-off reply was kept in chat_display")
+    check_equal(student["unfinished_turn"], {"answer": None, "reply": None, "audio": None}, "Unfinished turn")
+    check_equal(instructions(student["messages"]), ["WELCOME", "CHAT", "CHAT", "CHAT"], "Instructions so far")
+
     # At the start of a photo, where the interviewer speaks first
     student.change_questions_during("reply", 8)
-    student.click(student.button("Skip to next photo"))
-    check_turn_resumed(student, 8, replies_before=3)
+    student.click(student.button("Skip this photo"))
+    check_turn_resumed(student, 8, replies_before=5)
     check_equal(student.bubbles(), [("assistant", student.llm.replies[-1])], "Chat bubbles for photo 2")
     check_equal(len(student.app.chat_input), 1, "Typing boxes at the start of photo 2")
-    expected = ["WELCOME", "CHAT", "CHAT", "NEXT_PHOTO"]
+    expected = ["WELCOME", "CHAT", "CHAT", "CHAT", "NEXT_PHOTO"]
     check_equal(instructions(student["messages"]), expected, "The interviewer's instructions, in order")
 
 
@@ -880,7 +949,7 @@ def scenario_odd_replies():
     student.start("text", photo_count=1, questions=0)
     goodbye = "You saved $5 of your $20. All the best!"
     student.llm.next_replies = [goodbye]
-    student.click(student.button("Finish now"))
+    student.click(student.button("Skip this photo"))
     check_equal(student.bubbles(), [("assistant", goodbye)], "Goodbye bubble, drawn as plain text")
 
 

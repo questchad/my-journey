@@ -4,7 +4,7 @@ For each photo:
   1. The interviewer identifies the photo and asks "Is that right?" (This doesn't count as one of the questions.)
   2. The student answers, and the interviewer asks a follow-up question, up to the number set in the sidebar
      (st.session_state["max_questions_per_photo"], which starts at MAX_QUESTIONS_PER_IMAGE in config.yml).
-  3. After the student answers the last follow-up, or presses "Skip to next photo", we move to the next photo.
+  3. After the student answers the last follow-up, or presses "Skip this photo", we move to the next photo.
 After the last photo, we go to the summary screen.
 
 The student chose how to chat on the screen before this one. st.session_state["chat_mode"] holds the choice:
@@ -104,7 +104,6 @@ def show_interview_screen(config, llm_client, elevenlabs_client):
     photos = st.session_state["photos"]
     photo_num = st.session_state["photo_num"]
     is_text_chat = st.session_state["chat_mode"] == "text"
-    is_last_photo = photo_num == len(photos) - 1
 
     # Show the photo first, so it's on screen before the slower steps below
     st.markdown(INTERVIEW_SCREEN_CSS, unsafe_allow_html=True)
@@ -126,7 +125,8 @@ def show_interview_screen(config, llm_client, elevenlabs_client):
 
     # Right-aligned, away from the mic, so it isn't clicked by mistake
     with st.container(horizontal_alignment="right"):
-        skip_clicked = st.button("Finish now" if is_last_photo else "Skip to next photo")
+        # The same words for every photo. After the last photo, skipping leads to the summary.
+        skip_clicked = st.button("Skip this photo")
     if skip_clicked:
         # Tell the interviewer what happened. (The API also needs a student message before the next instruction.)
         st.session_state["messages"].append({"role": "user", "content": config["SKIP_MESSAGE"]})
@@ -221,15 +221,25 @@ def show_text_chat(config, llm_client):
         if is_interviewers_turn():
             turn = st.session_state["unfinished_turn"]
             with st.chat_message("assistant", avatar=INTERVIEWER_AVATAR):
+                # The reply is typed out as it arrives ("streaming"). st.empty() reserves a spot on the page that
+                # we can redraw: each time more of the reply comes in, reply_spot.text() replaces what's there with
+                # the reply so far. (st.text, not Markdown: see show_message_text(), below.)
+                # If the run is stopped while the reply is being typed out, the unfinished reply isn't kept, and the
+                # next run asks the interviewer again. Only the sidebar can do that, and it's for testing.
+                reply_spot = st.empty()
+                # The spinner shows under the words until the reply is complete. Before the first word, while
+                # the model is thinking, it's all there is.
                 with st.spinner(text=""):
-                    reply = get_interviewer_reply(config, llm_client)
+                    reply = get_interviewer_reply(config, llm_client, on_text=reply_spot.text)
                     # Move the reply from the unfinished turn to the chat. Both lines are plain Python, so the run
                     # can't be stopped between them, which would show the reply twice or not at all.
                     # If the run is stopped after them, the next run draws the reply from the list.
                     # (The loop above has already finished, so this run doesn't draw it twice.)
                     chat_display.append({"role": "assistant", "text": reply})
                     turn["reply"] = None
-                show_message_text(reply)
+                # The final reply. Usually it's what was typed out already. It differs if the interviewer declined
+                # partway (the fallback reply replaces what was shown), or if an interrupted run had saved the reply.
+                reply_spot.text(reply)
 
     if interviewer_speaks_first:
         show_typing_box()
@@ -294,11 +304,14 @@ def is_interviewers_turn():
     return bool(st.session_state["interviewer_instruction"]) or st.session_state["unfinished_turn"]["reply"] is not None
 
 
-def get_interviewer_reply(config, llm_client):
+def get_interviewer_reply(config, llm_client, on_text=None):
     """Send the waiting instruction to the interviewer and return the reply text.
 
     If an interrupted run already got the reply, return that one instead of asking again.
     The reply stays in "unfinished_turn" until the caller has spoken it or added it to the chat, and clears it.
+
+    on_text is optional: a function called with the reply so far as it arrives, used by the text chat to show
+    the reply being typed out (see ask_interviewer() in modules/llm.py).
     """
     # Take everything out of session_state before the slow step (see "Interrupted runs" at the top of this file)
     turn = st.session_state["unfinished_turn"]
@@ -306,7 +319,7 @@ def get_interviewer_reply(config, llm_client):
     instruction = st.session_state["interviewer_instruction"]
 
     if turn["reply"] is None:
-        turn["reply"] = ask_interviewer(llm_client, config, messages, instruction)
+        turn["reply"] = ask_interviewer(llm_client, config, messages, instruction, on_text=on_text)
     # If the run is stopped right here, the next run finds the saved reply, and only clears the instruction
     st.session_state["interviewer_instruction"] = None
     return turn["reply"]

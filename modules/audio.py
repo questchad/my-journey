@@ -43,7 +43,7 @@ def text_to_speech(elevenlabs_client, text, config):
 def stop_audio():
     """Stop any audio still playing in the student's browser, from an earlier run.
 
-    Without this, the interviewer keeps talking after the student presses "Skip to next photo" or "Finish now":
+    Without this, the interviewer keeps talking after the student presses "Skip this photo":
     the old player stays on the page (hidden) until the next screen finishes its slow work.
     Call this at the start of each run, before any new audio is added.
     """
@@ -72,7 +72,7 @@ def play_audio(audio_bytes):
     # A unique id helps avoid audio glitches from the browser treating this as an old player
     player_id = uuid.uuid4().hex
     # The audio goes in the <audio> tag's own src, not in a <source> tag inside it.
-    # When two players appear in a row in the same spot on the page (for example, after "Skip to next photo"),
+    # When two players appear in a row in the same spot on the page (for example, after "Skip this photo"),
     # the page may reuse the old player and just swap in the new audio. Browsers load and autoplay a new
     # <audio src>, but they ignore a changed <source src>, which would leave the interviewer silent.
     st.markdown(

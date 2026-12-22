@@ -1,6 +1,15 @@
 # Notes
 Decisions made while building this prototype, newest first. For what the app does and why, see DESIGN-DOC.md.
 
+## 2026-12-22: Experiment: the text chat types out the interviewer's reply as it arrives
+In a text chat, the interviewer's lines are now "streamed": `send_to_llm()` uses the SDK's `messages.stream()` when given an `on_text` function, and calls it with the reply so far after each piece. The chat bubble redraws an `st.empty()` spot with `st.text` each time. Not `st.write_stream`, which draws Markdown and would turn "$5 of my $20" into a formula. Details:
+- **Text chat's interview lines only.** Voice needs the whole reply to make speech, the summary is one JSON reply, and the goodbye bubble still arrives all at once.
+- **The stored response is unchanged.** `get_final_message()` returns what `create()` did, so `messages`, prompt caching and the logging work as before.
+- **The pause before the first word stays.** The model thinks first, and thinking isn't streamed. A spinner shows under the words until the reply is complete.
+- **Accepted trade-off:** each redraw is an `st.` command, so a sidebar change can stop a reply while it's being typed out. The unfinished reply isn't kept, and the next run asks again, so the tester sees a different reply start over (and one LLM request is wasted). Only the sidebar can do this, and it's for testing. A stop after the last piece still resumes without asking again (entry below, "The interviewer's turn survives an interrupted run").
+- **A declined reply** is only known when the stream ends, so the bubble's final redraw replaces any partial text with `FALLBACK_REPLY`.
+- **Not checked by the automated test:** how the typing looks, and whether the chat box keeps scrolling down as a bubble grows. The test does check which requests stream, and the cut-off case.
+
 ## 2026-12-22: Poppins bundled for the download image, to match the screen
 The download PNG is now drawn in Poppins (`assets/fonts/Poppins-Regular.ttf`, about 160 KB), the font the app uses on screen (`.streamlit/config.toml`). It replaces Pillow's built-in font. On screen the browser fetches Poppins from Google, but Pillow draws the PNG on the server and needs the file in the project. It's a font file, not a package, so there's no new dependency. Its license, `assets/fonts/OFL.txt` (SIL Open Font License), must stay beside it. Details:
 - **Why not Noto Sans,** which we tried first for its wider coverage (it adds Vietnamese, Cyrillic and Greek): the download didn't match the screen. Matching matters more, because the audience is English-speaking, with some Spanish.
