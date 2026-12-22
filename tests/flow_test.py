@@ -623,6 +623,30 @@ def scenario_edit_summary():
     check_equal(student.pencil("overall_summary").label, "Add a summary", "Label for an empty summary")
     check_is_png(student["summary_png"])
 
+    # Spanish letters and punctuation, which the bundled font (Poppins) can draw
+    png = student["summary_png"]
+    open_field(0, "text_input", "Big dreams").set_value("¡Sueños, mamá!")
+    student.click(student.button("Done"))
+    check_equal(student["summary"]["photo_words"][0], "¡Sueños, mamá!", "Word in Spanish")
+    check(student["summary_png"] != png, "The download image didn't change after a word in Spanish")
+    check_is_png(student["summary_png"])
+    # A font draws the same "missing character" box for anything it can't draw. None of these should be that box.
+    from modules.image import SUMMARY_IMAGE_FONT, SUMMARY_IMAGE_WORD_FONT, wrap_text
+    from PIL import ImageFont
+
+    # Both font files: regular for the summary, semi-bold for the words
+    for font_file in [SUMMARY_IMAGE_WORD_FONT, SUMMARY_IMAGE_FONT]:
+        font = ImageFont.truetype(font_file, size=32)
+        missing_box = bytes(font.getmask("\uffff"))  # A character no font has
+        for character in "ñÑáéíóúüÁÉÍÓÚÜ¿¡":
+            check(bytes(font.getmask(character)) != missing_box, f"{font_file} can't draw {character!r}")
+
+    # A very long summary with one very long "word" still fits between the image's edges
+    long_text = "Wide words matter: " + "W" * 120 + " " + "and then many more ordinary words follow along. " * 9
+    lines = wrap_text(long_text, font, max_width=780)
+    check(all(font.getlength(line) <= 780 for line in lines), "A wrapped line is wider than its space")
+    check_equal("".join(lines).replace(" ", ""), long_text.replace(" ", ""), "Wrapped text, ignoring spaces")
+
     # All those reruns shouldn't have asked the LLM for anything, or spoken the goodbye again
     check_equal(len(student.llm.requests), requests_before, "LLM requests after editing")
     check_equal(len(student.speech.spoken), spoken_before, "Lines spoken after editing")

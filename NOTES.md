@@ -1,6 +1,14 @@
 # Notes
 Decisions made while building this prototype, newest first. For what the app does and why, see DESIGN-DOC.md.
 
+## 2026-12-22: Poppins bundled for the download image, to match the screen
+The download PNG is now drawn in Poppins (`assets/fonts/Poppins-Regular.ttf`, about 160 KB), the font the app uses on screen (`.streamlit/config.toml`). It replaces Pillow's built-in font. On screen the browser fetches Poppins from Google, but Pillow draws the PNG on the server and needs the file in the project. It's a font file, not a package, so there's no new dependency. Its license, `assets/fonts/OFL.txt` (SIL Open Font License), must stay beside it. Details:
+- **Why not Noto Sans,** which we tried first for its wider coverage (it adds Vietnamese, Cyrillic and Greek): the download didn't match the screen. Matching matters more, because the audience is English-speaking, with some Spanish.
+- **What Poppins draws** (tested): English, Spanish (ñ, accents, ¿, ¡), French, German and Portuguese letters, curly quotes and dashes, and Devanagari (Hindi). Not emoji, Vietnamese, Cyrillic, Greek, Chinese or Arabic; those show as boxes. Hindi letters are drawn, but Pillow may not join them correctly without an extra library (libraqm), which we haven't checked.
+- **Wrapping by measuring.** `wrap_text()` in `modules/image.py` measures each line in pixels, replacing `textwrap` and its guess of 17 pixels per character, which was tuned for the old font. A word too long for a line is cut into pieces. Changing the font later means changing only `SUMMARY_IMAGE_FONT`.
+- **Two weights, as on screen.** `Poppins-SemiBold.ttf` (weight 600) draws the words under the photos, and `Poppins-Regular.ttf` the overall summary. Both cover the same characters.
+- Downloaded by hand from Google Fonts: the sandbox's network allow list doesn't include a font host.
+
 ## 2026-12-22: A Remove button under each uploaded photo, and bigger voice/text buttons
 **Remove.** Streamlit's uploader has its own X for removing a file, but we stop drawing the uploader once its slot has a photo, so that X is never on screen. Each photo now has a `tertiary` "Remove" button with an X icon under it. Its callback, `remove_upload()`, sets the slot's entry in `uploads` to `None` (that one entry holds both the display image and the JPEG for the LLM) and raises `widget_version`, so the slot's uploader comes back with a new key, empty. Trade-off: raising `widget_version` renews every uploader's key, so an error showing in another slot (a file that wasn't a photo) is cleared too. Not done: an X over the photo's corner, which needs CSS positioning on top of Streamlit's layout.
 
@@ -53,14 +61,17 @@ Streamlit stops a run partway when the sidebar's "Follow-up questions per photo"
 - Bubbles show text with `st.text`, not Markdown, so "$5 of my $20" isn't turned into a formula.
 - Streamlit marks leftover text `data-stale="true"` but not the bubble around it, so a CSS rule scoped to the chat container hides any bubble with nothing fresh inside. Like the other rule in `apply_app_styles()`, where it now lives, it relies on `data-stale`, which isn't an official API.
 - No speech calls in text mode: no transcribing, no text to speech, and `stop_audio()` is skipped.
-- The avatar is `assets/qb-avatar.svg`: the mark from `assets/qb-logo.svg` without the words, in white so it shows on the dark background. The file must start with `<svg`, or Streamlit doesn't treat it as an SVG.
+- The avatar is `assets/qb-avatar.svg`: the mark from `assets/raw/qb-logo.svg` without the words, in white so it shows on the dark background. The file must start with `<svg`, or Streamlit doesn't treat it as an SVG.
 
 **The summary is editable by clicking the text.** Each word and the summary paragraph is a `tertiary` button (it looks like plain text) with a pencil icon after it. Clicking swaps it for a text field in a small `st.form` with Done and Cancel. Chosen over always-visible fields (looks like a form to fill in), `st.popover` (the field floats away from the text) and `st.data_editor` (looks like a spreadsheet). Details:
 - One piece is edited at a time. While a field is open, the other pencils and Download are disabled, so nothing typed is lost or left out of the download.
 - The download PNG is rebuilt whenever an edit changes the text. Long words are drawn in a smaller font so they fit their photo's width.
 - The student's text never goes into raw HTML, and Markdown characters in it are escaped.
 - The goodbye is kept in `st.session_state["goodbye"]`, because edits rerun the screen: it's requested once, spoken once (voice) or redrawn as a chat bubble each run (text). In voice mode, clicking a pencil while the goodbye plays cuts it off, since every run stops audio.
-- Known limit: Pillow's built-in font draws few characters, so typed emoji or other alphabets may show as boxes in the PNG.
+- Known limit: Pillow's built-in font draws few characters, so typed emoji or other alphabets may show as boxes in the PNG. (Since replaced by Poppins: see the 2026-12-22 entry above.)
+
+## 2026-12-01: eleven_v4_turbo for the interviewer's voice, with a new voice
+`TTS_MODEL` in `config.yml` is `eleven_v4_turbo` again, replacing `eleven_flash_v2_5` (the two entries below, "Back to eleven_flash_v2_5" and "Try eleven_v4_turbo"). The reason, from TODO.md: fewer glitches than v2.5, such as the last words being spoken twice. `VOICE_ID` changed in the same commit (98e0a9e) to `WZlYpi1yf6zJhNWXih74`, labeled "Hope" in the config's comment; it was `DODLEQrClDo8wCz460ld` ("Lauren"). Text normalization stays on. This entry was written on 2026-12-22, from the commit and TODO.md.
 
 ## 2026-11-30: Questions per photo is a sidebar setting, kept across Restart
 `st.number_input(key="max_questions_per_photo")` in the sidebar replaces the fixed `MAX_QUESTIONS_PER_IMAGE`, which is now only its starting value. `start_fresh_session()` saves it before clearing session state and puts it back after, so it survives Restart. Reloading the page starts a new Streamlit session, so it goes back to the config value. Restart is now an `on_click` callback: Streamlit doesn't allow setting a widget's value after the widget is drawn in the same run, and the setting box is drawn above the Restart button. Callbacks run before anything is drawn.
