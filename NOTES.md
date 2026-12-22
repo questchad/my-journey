@@ -1,6 +1,19 @@
 # Notes
 Decisions made while building this prototype, newest first. For what the app does and why, see DESIGN-DOC.md.
 
+## 2026-12-22: The interviewer's reasoning showed up in a reply; the prompt now forbids it
+A tester's text chat showed "The student alluded to a hard time, so a gentle invitation to share is appropriate." above the interviewer's question. It wasn't hidden thinking getting through: `reply_text()` and the streaming code only use text blocks. The model wrote the sentence in the reply itself.
+
+**Likely cause** (from the logs' token counts, not proven): with `LLM_EFFORT: low` the model doesn't think before every reply. That turn's output was about the size of its visible text, so it probably skipped thinking and reasoned in the reply instead. This corrects the 2026-11-30 note that Sonnet 5.5 thinks before every reply. The prompts also never said that the reply goes straight to the student, and they describe the student in the third person, which the leaked sentence copied.
+
+**Fix:** a new section at the end of `SYSTEM_ROLE` says every word of the reply is shown or spoken to the student, so it must hold only the interviewer's words. This makes a leak less likely, but can't rule it out. It applies to voice chats too, where a leak would be spoken aloud.
+
+**To diagnose a repeat:** the "LLM:" log line now ends with the response's block types (like "thinking, text") and its stop reason.
+
+**Not done:**
+- Raising `LLM_EFFORT` to medium: slower replies. Try it if leaks continue.
+- Removing leaked reasoning in code: there's no reliable way to tell it from a real reply, and streaming shows the words before a check could run.
+
 ## 2026-12-22: The text chat is a fragment, so sending a message doesn't redraw the whole screen
 Sending a message in the text chat made the whole screen flash and jump to the top. Every message reran the whole script, and the rule that hides leftovers (`[data-stale="true"]`, 2026-11-30 entry) hid the title, photo and chat until each was redrawn. With everything hidden the page had no height, so the browser scrolled to the top.
 
