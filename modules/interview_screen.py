@@ -4,7 +4,7 @@ For each photo:
   1. The interviewer identifies the photo and asks "Is that right?" (This doesn't count as one of the questions.)
   2. The student answers, and the interviewer asks a follow-up question, up to the number set in the sidebar
      (st.session_state["max_questions_per_photo"], which starts at MAX_QUESTIONS_PER_IMAGE in config.yml).
-  3. After the student answers the last follow-up, or presses "Skip this photo", we move to the next photo.
+  3. After the student answers the last follow-up, or presses "Skip to next photo", we move to the next photo.
 After the last photo, we go to the summary screen.
 
 The student chose how to chat on the screen before this one. st.session_state["chat_mode"] holds the choice:
@@ -61,9 +61,57 @@ INTERVIEW_SCREEN_CSS = """
 </style>
 """
 
-# Height of the scrolling box that holds the text chat, in pixels: room for about three short messages.
-# With the photo at 40% of the window, a taller box would push the photo off the top of a laptop screen.
+# The tallest the box that holds the text chat gets, in pixels: room for about three short messages.
+# Past that, it scrolls. With the photo at 40% of the window, a taller box would push the typing box, which sits
+# right under it, off the bottom of a laptop screen.
 TEXT_CHAT_HEIGHT = 260
+
+# CSS for the text chat. (The f before the text lets us fill in TEXT_CHAT_HEIGHT. In an f-string, {{ and }} mean
+# a plain { and }.)
+TEXT_CHAT_CSS = f"""
+<style>
+/* Make the chat box only as tall as its messages, up to TEXT_CHAT_HEIGHT, so the typing box sits right under
+   the newest message instead of under an empty gap.
+   We give the box a fixed height in Python (below), because that's what makes Streamlit keep it scrolled to the
+   newest message. This rule then loosens that fixed height into a maximum.
+   ".st-key-interview_chat" is the container with key="interview_chat". */
+.st-key-interview_chat {{
+    height: auto !important;
+    max-height: {TEXT_CHAT_HEIGHT}px;
+}}
+/* Streamlit wraps the box in another element ("stLayoutWrapper") that holds the fixed height a second time, and
+   also as a "flex-basis": the size an element claims inside a flexible layout, which wins over height.
+   So loosen both. "X:has(> Y)" means "an X directly containing Y".
+   (Found by reading Streamlit 1.65's frontend code. Check this after Streamlit upgrades.) */
+[data-testid="stLayoutWrapper"]:has(> .st-key-interview_chat) {{
+    height: auto !important;
+    flex: 0 1 auto !important;
+}}
+/* Leave room on the right for the scroll bar, which otherwise sits on top of the ends of the lines */
+.st-key-interview_chat {{
+    padding-right: 20px;
+}}
+</style>
+"""
+
+# CSS for the button that skips to the next photo: gray, so it doesn't draw the eye.
+# ".st-key-skip_button" is the container with key="skip_button", so other buttons aren't affected.
+SKIP_BUTTON_CSS = """
+<style>
+.st-key-skip_button button {
+    background-color: #1c2636;  /* A little lighter than the page's dark blue */
+    border-color: #3a4558;
+    color: #9aa5b5;  /* Gray words */
+}
+/* A little brighter when the mouse is over it, or it's reached with the keyboard, to show it can be pressed */
+.st-key-skip_button button:hover,
+.st-key-skip_button button:focus-visible {
+    background-color: #263247;
+    border-color: #55627a;
+    color: #d5dbe5;
+}
+</style>
+"""
 
 
 def start_interview(chat_mode, config):
@@ -123,10 +171,16 @@ def show_interview_screen(config, llm_client, elevenlabs_client):
     else:
         show_voice_chat(config, llm_client, elevenlabs_client)
 
-    # Right-aligned, away from the mic, so it isn't clicked by mistake
-    with st.container(horizontal_alignment="right"):
-        # The same words for every photo. After the last photo, skipping leads to the summary.
-        skip_clicked = st.button("Skip this photo")
+    # The way to move on early. It's there if needed, but rarely used, so it's kept quiet: gray (SKIP_BUTTON_CSS),
+    # and at the bottom right, where "next" buttons usually are, and away from the mic in the middle.
+    if is_text_chat:
+        st.space("small")  # Some room below the typing box, so it isn't pressed when aiming for the send arrow
+    st.markdown(SKIP_BUTTON_CSS, unsafe_allow_html=True)
+    with st.container(horizontal_alignment="right", key="skip_button"):
+        # "Skip to next photo" tells the student that what they've said about this photo is kept: we move on,
+        # nothing is thrown away. After the last photo there's no next one, and the summary follows.
+        is_last_photo = photo_num == len(photos) - 1
+        skip_clicked = st.button("Finish exercise now" if is_last_photo else "Skip to next photo")
     if skip_clicked:
         # Tell the interviewer what happened. (The API also needs a student message before the next instruction.)
         st.session_state["messages"].append({"role": "user", "content": config["SKIP_MESSAGE"]})
@@ -201,16 +255,23 @@ def show_text_chat(config, llm_client):
         st.session_state["chat_display"].append({"role": "user", "text": typed_answer})
         handle_answer(typed_answer, config)
 
+    # Reserve two areas, in the order they appear on screen: the chat, then the typing box right under it.
+    # Reserving them first lets us fill them in a different order below.
+    st.markdown(TEXT_CHAT_CSS, unsafe_allow_html=True)
+    # A container with a fixed height scrolls when its messages don't fit. Streamlit keeps it scrolled to the
+    # newest message, as long as it holds chat messages. (TEXT_CHAT_CSS turns the fixed height into a maximum.)
+    chat_area = st.container(height=TEXT_CHAT_HEIGHT, border=False, key="interview_chat")
+    typing_area = st.container(key="interview_typing")
+
     # After an answer, keep the typing box on screen while the reply is on its way. (It's grayed out; see
     # submit_mode in show_typing_box().) But when the interviewer speaks first, as at the start of a photo, wait
     # to show it until they have, so the student can't cut them off by answering early.
     interviewer_speaks_first = is_interviewers_turn() and not typed_answer
     if not interviewer_speaks_first:
-        show_typing_box()
+        with typing_area:
+            show_typing_box()
 
-    # A container with a fixed height scrolls when its messages don't fit. Streamlit keeps it scrolled to the
-    # newest message, as long as it holds chat messages. The photo above stays put.
-    with st.container(height=TEXT_CHAT_HEIGHT, border=False, key="interview_chat"):
+    with chat_area:
         chat_display = st.session_state["chat_display"]
         for message in chat_display:
             # avatar=None gives the student Streamlit's standard person icon
@@ -242,7 +303,8 @@ def show_text_chat(config, llm_client):
                 reply_spot.text(reply)
 
     if interviewer_speaks_first:
-        show_typing_box()
+        with typing_area:
+            show_typing_box()
 
 
 def show_message_text(text):
@@ -253,8 +315,9 @@ def show_message_text(text):
 
 
 def show_typing_box():
-    """The box the student types in. Streamlit pins it to the bottom of the window, wherever we call this from,
-    as long as that isn't inside a container or column."""
+    """The box the student types in. Call this inside a container: there, Streamlit draws it in place, like any
+    other element. Called outside any container, Streamlit would pin it to the bottom of the window instead,
+    far from the interviewer's message."""
     # The photo number in the key gives each photo its own box, so a half-typed answer doesn't carry over
     # to the next photo
     box_key = f"typing_box_{st.session_state['widget_version']}_{st.session_state['photo_num']}"

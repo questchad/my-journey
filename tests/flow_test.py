@@ -277,6 +277,11 @@ class Student:
         check_equal(len(matches), 1, f"Number of {label!r} buttons (the buttons on screen are {labels})")
         return matches[0]
 
+    def skip_button(self):
+        """The button that moves on from the current photo. Its words depend on whether this is the last photo."""
+        is_last_photo = self["photo_num"] == len(self["photos"]) - 1
+        return self.button("Finish exercise now" if is_last_photo else "Skip to next photo")
+
     def pencil(self, piece):
         """The button that opens a piece of the summary for editing: a photo's number from 0, or "overall_summary"."""
         return self.app.button(key=f"edit_button_{piece}")
@@ -455,7 +460,7 @@ def do_whole_interview(student, photo_count, questions):
     for photo_num in range(photo_count):
         check_equal(student["photo_num"], photo_num, "Photo number")
         check(f"Photo {photo_num + 1} of {photo_count}" in student.page_text(), f"No title for photo {photo_num + 1}")
-        student.button("Skip this photo")  # Fails if it's missing. The same words for every photo.
+        student.skip_button()  # Fails if it's missing, or has the wrong words for this photo
 
         # The interviewer has introduced the photo. That doesn't count as a question.
         check_equal(student["questions_asked"], 0, "Questions asked at the start of a photo")
@@ -572,7 +577,7 @@ def skip_through(mode):
     student = Student()
     student.start(mode, photo_count=2, questions=3)
 
-    student.click(student.button("Skip this photo"))
+    student.click(student.skip_button())
     check_equal(student["stage"], "interview", "Stage after a skip")
     check_equal(student["photo_num"], 1, "Photo number after a skip")
     check("Photo 2 of 2" in student.page_text(), "The second photo's title isn't on screen after a skip")
@@ -584,7 +589,7 @@ def skip_through(mode):
     if mode == "text":
         check_equal(len(student.bubbles()), 3, "Bubbles for photo 2 (photo 1's should be gone)")
 
-    student.click(student.button("Skip this photo"))
+    student.click(student.skip_button())
     check_equal(student["stage"], "summary", "Stage after skipping the last photo")
     check_equal(student["messages"].count(skip_message), 2, "Skip messages after skipping the last photo")
     check_equal(
@@ -596,12 +601,12 @@ def skip_through(mode):
 
 
 def scenario_voice_skip():
-    """Voice chat: "Skip this photo", on an earlier photo and on the last one"""
+    """Voice chat: "Skip to next photo", and "Finish exercise now" on the last photo"""
     skip_through("voice")
 
 
 def scenario_text_skip():
-    """Text chat: "Skip this photo", on an earlier photo and on the last one"""
+    """Text chat: "Skip to next photo", and "Finish exercise now" on the last photo"""
     skip_through("text")
 
 
@@ -610,8 +615,8 @@ def scenario_edit_summary():
     student = Student()
     student.llm.words = ["C# & *me*"]  # Only one word for two photos, and with characters Markdown treats as special
     student.start("voice", photo_count=2, questions=0)
-    student.click(student.button("Skip this photo"))
-    student.click(student.button("Skip this photo"))
+    student.click(student.skip_button())
+    student.click(student.skip_button())
     check_equal(student["summary"]["photo_words"], ["C# & *me*", ""], "Words, when the LLM returns too few")
     check_equal(student.pencil(0).label, r"C\# \& \*me\*", "Markdown characters get a backslash")
     check_equal(student.pencil(1).label, "Add a word", "Label for an empty word")
@@ -782,7 +787,7 @@ def scenario_voice_interrupted():
     # At the start of a photo, where there's no answer
     replies_before = len(student.llm.replies)
     student.change_questions_during("reply", 3)
-    student.click(student.button("Skip this photo"))
+    student.click(student.skip_button())
     check_turn_resumed(student, 3, replies_before)
     check_spoken_once()
     check_equal(student["photo_num"], 1, "Photo number")
@@ -845,7 +850,7 @@ def scenario_text_interrupted():
 
     # At the start of a photo, where the interviewer speaks first
     student.change_questions_during("reply", 8)
-    student.click(student.button("Skip this photo"))
+    student.click(student.skip_button())
     check_turn_resumed(student, 8, replies_before=5)
     check_equal(student.bubbles(), [("assistant", student.llm.replies[-1])], "Chat bubbles for photo 2")
     check_equal(len(student.app.chat_input), 1, "Typing boxes at the start of photo 2")
@@ -949,7 +954,7 @@ def scenario_odd_replies():
     student.start("text", photo_count=1, questions=0)
     goodbye = "You saved $5 of your $20. All the best!"
     student.llm.next_replies = [goodbye]
-    student.click(student.button("Skip this photo"))
+    student.click(student.skip_button())
     check_equal(student.bubbles(), [("assistant", goodbye)], "Goodbye bubble, drawn as plain text")
 
 

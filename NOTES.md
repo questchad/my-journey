@@ -1,6 +1,14 @@
 # Notes
 Decisions made while building this prototype, newest first. For what the app does and why, see DESIGN-DOC.md.
 
+## 2026-12-22: Text chat layout: typing box under the chat, and a quiet skip button
+In testing, the eye went to the skip button before the typing box, and the typing box, pinned to the bottom of the window, was far from the interviewer's message. Changes:
+- **The typing box sits right under the chat.** `st.chat_input` is pinned to the window bottom only when called outside any container. It's now called inside `st.container(key="interview_typing")`, so it's drawn in place. `show_text_chat()` reserves the chat and typing areas first, then fills them in whichever order the turn needs.
+- **The chat box is only as tall as its messages, up to `TEXT_CHAT_HEIGHT`.** Streamlit keeps a chat container scrolled to the newest message only if it has a fixed height, so Python still sets one, and `TEXT_CHAT_CSS` loosens it into a maximum. The fixed height is on two elements: the keyed block, and a wrapper (`data-testid="stLayoutWrapper"`) that also holds it as a flex-basis, which wins over `height`. Overriding `height` alone did nothing. Found by reading Streamlit 1.65's frontend code, so check it after upgrades. The box also has padding on the right, so the scroll bar doesn't cover the text.
+- **The skip button is gray, at the bottom right, in both chat modes** (`SKIP_BUTTON_CSS`), with extra space above it in the text chat. It's there if needed but rarely used, so it should be the last thing the eye reaches. Tried and dropped: a borderless text link on the left.
+- **Labels: "Skip to next photo", and "Finish exercise now" on the last photo.** "Skip this photo" (tried the same day) left it unclear whether answers already given about the photo would be thrown away. They aren't.
+- This replaces the pinned-box trade-off in the 2026-12-21 entry (the photo title pushed off the top of a short window).
+
 ## 2026-12-22: Experiment: the text chat types out the interviewer's reply as it arrives
 In a text chat, the interviewer's lines are now "streamed": `send_to_llm()` uses the SDK's `messages.stream()` when given an `on_text` function, and calls it with the reply so far after each piece. The chat bubble redraws an `st.empty()` spot with `st.text` each time. Not `st.write_stream`, which draws Markdown and would turn "$5 of my $20" into a formula. Details:
 - **Text chat's interview lines only.** Voice needs the whole reply to make speech, the summary is one JSON reply, and the goodbye bubble still arrives all at once.

@@ -11,7 +11,7 @@ Ideas for after this prototype.
         * Adding the VAD library is a new dependency, so it needs approval.
     * Backup: if the component approach doesn't work well (for example on Community Cloud), build a regular web app (a Python backend plus a JavaScript frontend) with full control over streaming audio.
 
-* **Move on by voice.** Let the student tell the interviewer, in the voice chat, that they want to move on to the next photo. For the prototype, a "Skip this photo" button does this instead.
+* **Move on by voice.** Let the student tell the interviewer, in the voice chat, that they want to move on to the next photo. For the prototype, a "Skip to next photo" button does this instead.
 
 * **Turn on refusal fallbacks.** Anthropic's safety checks occasionally decline a request, and then the interviewer says the canned `FALLBACK_REPLY`. Students may share hard experiences here, so it could happen more than in most apps. With server-side fallbacks on (`fallbacks: "default"` plus a beta flag), the API retries a declined request on another model within the same call. This needs a newer `anthropic` SDK than 0.85.
 
