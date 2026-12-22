@@ -22,7 +22,8 @@ def transcribe(elevenlabs_client, recording, config):
     """Turn the student's recording (from st.audio_input) into text."""
     start = perf_counter()
     response = elevenlabs_client.speech_to_text.convert(file=recording, model_id=config["STT_MODEL"])
-    logger.info(f"STT: {perf_counter() - start:.1f} seconds. Student said: {response.text}")
+    # Timing only. The student's words are logged by handle_answer() in interview_screen.py, for voice and text alike.
+    logger.info(f"STT: {perf_counter() - start:.1f} seconds")
     return response.text
 
 

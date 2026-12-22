@@ -138,9 +138,14 @@ def send_to_llm(llm_client, config, messages, output_format=None, on_text=None):
             # The whole response, put together from the pieces: the same thing create() returns
             response = stream.get_final_message()
     usage = response.usage
+    # A response is a list of "blocks": "thinking" (hidden reasoning) and "text" (the reply itself).
+    # Logging the kinds, like "thinking, text", shows whether the model thought before replying. If reasoning ever
+    # shows up in a reply and there's no "thinking" here, the model wrote its reasoning into the reply instead.
+    block_types = ", ".join(block.type for block in response.content)
     logger.info(
         f"LLM: {perf_counter() - start:.1f} seconds. Tokens: {usage.input_tokens} new input, "
-        f"{usage.cache_read_input_tokens} cached input, {usage.output_tokens} output"
+        f"{usage.cache_read_input_tokens} cached input, {usage.output_tokens} output. "
+        f"Blocks: {block_types or 'none'}. Stop reason: {response.stop_reason}"
     )
     return response
 
