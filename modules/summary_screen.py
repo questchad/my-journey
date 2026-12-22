@@ -71,9 +71,7 @@ def show_summary_screen(config, llm_client, elevenlabs_client):
 
     st.markdown(SUMMARY_SCREEN_CSS, unsafe_allow_html=True)
     show_title("My Journey", font_size=124)
-    st.markdown(
-        "Now it's your turn. Do you want to edit any of these summaries of what we heard?", text_alignment="center"
-    )
+    # There's no on-screen invitation to edit: the interviewer's goodbye says it (INSTRUCTION_GOODBYE in config.yml)
 
     # The montage: each photo with its word underneath
     with st.container(key="summary_words"):
@@ -109,13 +107,15 @@ def show_editable_text(piece, text):
     editing = st.session_state.get("editing")  # None until the student first clicks a piece
 
     if editing != piece:
-        # An empty piece still needs something to click
-        label = text.translate(MARKDOWN_ESCAPES) or ("Add a word" if is_word else "Add a summary")
+        # An empty piece still needs something to click. For a photo's words, that's just the pencil, with no words
+        # beside it. An empty overall summary says "Add a summary", since a lone pencil mid-page would be easy to miss.
+        label = text.translate(MARKDOWN_ESCAPES) or ("" if is_word else "Add a summary")
         st.button(
             label,
             key=f"edit_button_{piece}",
             type="tertiary",  # Looks like plain text: no border or background
             icon=":material/edit:",  # A pencil
+            help=None if text else "Add your own words",  # Shown when the mouse rests on a pencil with nothing beside it
             icon_position="right",
             wrap=True,  # Long text continues on a new line. Without this, it's cut off with "..."
             width="stretch",  # As wide as the space it's in, which centers the text
@@ -200,7 +200,7 @@ def say_goodbye(config, llm_client, elevenlabs_client):
         # The goodbye is added to the conversation with what's on screen, so the interviewer can refer to it
         summary = st.session_state["summary"]
         on_screen = (
-            "On screen now, the student sees one word for each photo: "
+            "On screen now, the student sees 1 or 2 words for each photo: "
             + ", ".join(f"Photo {number}: {word}" for number, word in enumerate(summary["photo_words"], start=1))
             + f". And this summary: {summary['overall_summary']}"
         )

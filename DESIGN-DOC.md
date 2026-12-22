@@ -13,7 +13,7 @@ The output is not a measurement. It's a new way for students to tell their story
     - There is a max # of questions per photo (`config.yml`), or less if the user wants to move on from this photo early. 
 4. Then the LLM will ask about the next photo. This process continues until all uploaded photos have been discussed.
 5. At the end, the LLM delivers a screen with the following, which the student can edit
-    - 1 word summarizing each photo, in a montage
+    - 1 or 2 words summarizing each photo, in a montage
     - a 1-2 sentence summary of what they talked about
 
 # Stack

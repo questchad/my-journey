@@ -619,7 +619,8 @@ def scenario_edit_summary():
     student.click(student.skip_button())
     check_equal(student["summary"]["photo_words"], ["C# & *me*", ""], "Words, when the LLM returns too few")
     check_equal(student.pencil(0).label, r"C\# \& \*me\*", "Markdown characters get a backslash")
-    check_equal(student.pencil(1).label, "Add a word", "Label for an empty word")
+    check_equal(student.pencil(1).label, "", "Label for an empty word (just the pencil)")
+    check("Now it's your turn" not in student.page_text(), "The invitation to edit is on screen (the goodbye says it now)")
     pieces = [0, 1, "overall_summary"]
     requests_before, spoken_before = len(student.llm.requests), len(student.speech.spoken)
 

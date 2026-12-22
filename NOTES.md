@@ -1,6 +1,16 @@
 # Notes
 Decisions made while building this prototype, newest first. For what the app does and why, see DESIGN-DOC.md.
 
+## 2026-12-22: Student messages on the right, 1 or 2 words per photo, and a quieter summary screen
+**The student's messages sit on the right in the text chat, with no avatar,** as in most messaging apps (iMessage, WhatsApp, ChatGPT). Details:
+- Alignment is native: `st.chat_message("user", width="content")` inside `st.container(horizontal_alignment="right")`.
+- `st.chat_message` always draws an avatar, so CSS hides the student's (`data-testid="stChatMessageAvatarUser"`, not an official API). If that stops matching, the icon comes back on the bubble's left.
+- A long answer is capped at 85% of the chat's width. The cap is on the bubble's wrapper (`stLayoutWrapper`), not the bubble. The wrapper is exactly as wide as the bubble's text, so a percentage on the bubble measured against its own text, and squeezed even two words onto two lines.
+
+**The summary asks for 1 or 2 words per photo** (`INSTRUCTION_SUMMARY`), not exactly one. Names in the code are unchanged (`photo_words`).
+
+**Summary screen:** an empty word shows only its pencil (with a tooltip), not "Add a word". The on-screen line inviting the student to edit is gone. The interviewer's goodbye says it instead (`INSTRUCTION_GOODBYE`).
+
 ## 2026-12-22: Text chat layout: typing box under the chat, and a quiet skip button
 In testing, the eye went to the skip button before the typing box, and the typing box, pinned to the bottom of the window, was far from the interviewer's message. Changes:
 - **The typing box sits right under the chat.** `st.chat_input` is pinned to the window bottom only when called outside any container. It's now called inside `st.container(key="interview_typing")`, so it's drawn in place. `show_text_chat()` reserves the chat and typing areas first, then fills them in whichever order the turn needs.

@@ -91,6 +91,22 @@ TEXT_CHAT_CSS = f"""
 .st-key-interview_chat {{
     padding-right: 20px;
 }}
+/* The student's messages sit on the right, as in most messaging apps (see show_text_chat() below).
+   Those apps show no picture beside your own messages, so hide the student's person icon.
+   "stChatMessageAvatarUser" is Streamlit's name for that icon. It isn't an official API, so check this after
+   Streamlit upgrades. If it stops matching, the icon just comes back, to the left of the bubble. */
+.st-key-interview_chat [data-testid="stChatMessageAvatarUser"] {{
+    display: none;
+}}
+/* Keep a long answer from stretching the whole width, so it still reads as the student's side.
+   The limit goes on the wrapper around the student's bubble ("stLayoutWrapper"), not on the bubble itself.
+   The wrapper is exactly as wide as the bubble's words, so "85% of the wrapper" on the bubble would mean
+   "85% of its own words", and even "My joy" would be squeezed onto two lines.
+   On the wrapper, 85% means 85% of the chat's width, and the right-aligned container in show_text_chat()
+   keeps the wrapper at the right edge. "X:has(> Y Z)" means "an X directly containing a Y that holds a Z". */
+.st-key-interview_chat [data-testid="stLayoutWrapper"]:has(> [data-testid="stChatMessage"] [data-testid="stChatMessageAvatarUser"]) {{
+    max-width: 85%;
+}}
 </style>
 """
 
@@ -274,10 +290,16 @@ def show_text_chat(config, llm_client):
     with chat_area:
         chat_display = st.session_state["chat_display"]
         for message in chat_display:
-            # avatar=None gives the student Streamlit's standard person icon
-            avatar = INTERVIEWER_AVATAR if message["role"] == "assistant" else None
-            with st.chat_message(message["role"], avatar=avatar):
-                show_message_text(message["text"])
+            if message["role"] == "assistant":
+                # The interviewer: on the left, as wide as the chat
+                with st.chat_message("assistant", avatar=INTERVIEWER_AVATAR):
+                    show_message_text(message["text"])
+            else:
+                # The student: on the right. width="content" makes the bubble only as wide as its words, and the
+                # container around it pushes it to the right edge. (TEXT_CHAT_CSS hides the student's icon.)
+                with st.container(horizontal_alignment="right"):
+                    with st.chat_message("user", width="content"):
+                        show_message_text(message["text"])
 
         if is_interviewers_turn():
             turn = st.session_state["unfinished_turn"]
