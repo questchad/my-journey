@@ -1,6 +1,13 @@
 # Notes
 Decisions made while building this prototype, newest first. For what the app does and why, see DESIGN-DOC.md.
 
+## 2026-12-22: A Remove button under each uploaded photo, and bigger voice/text buttons
+**Remove.** Streamlit's uploader has its own X for removing a file, but we stop drawing the uploader once its slot has a photo, so that X is never on screen. Each photo now has a `tertiary` "Remove" button with an X icon under it. Its callback, `remove_upload()`, sets the slot's entry in `uploads` to `None` (that one entry holds both the display image and the JPEG for the LLM) and raises `widget_version`, so the slot's uploader comes back with a new key, empty. Trade-off: raising `widget_version` renews every uploader's key, so an error showing in another slot (a file that wasn't a photo) is cleared too. Not done: an X over the photo's corner, which needs CSS positioning on top of Streamlit's layout.
+
+**Bigger buttons on the mode screen.** CSS scoped to `key="mode_buttons"` makes them taller, with larger text and icons. The icon rule targets `data-testid="stIconMaterial"`, which isn't an official API, so check it after Streamlit upgrades.
+
+**The sidebar already starts closed:** `initial_sidebar_state="collapsed"` in `st.set_page_config` (app.py). No change needed.
+
 ## 2026-12-22: The interviewer's turn survives an interrupted run
 Streamlit stops a run partway when the sidebar's "Follow-up questions per photo" box changes, at the next `st.` command (even reading `st.session_state`). During the interviewer's turn that could lose the student's recording, leave a reply unspoken, or ask the LLM twice. The second case put a `system` message right after an `assistant` message, which the API rejects. It affected text chats too.
 

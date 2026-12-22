@@ -820,10 +820,24 @@ def scenario_upload():
     # Fill the last slot, then the middle one. The first still holds the bad file, which shouldn't count.
     student.upload(2)
     student.upload(1)
+    check_equal(len(student.app.image), 2, "Photos on screen after two uploads")
+
+    # Remove the last slot's photo (blue). Its photo and stored data should go, and its upload button come back, empty.
+    student.click(student.app.button(key="remove_2"))
+    check_equal(student["uploads"][2], None, "Slot 3 after Remove")
+    check_equal(len(student.app.image), 1, "Photos on screen after Remove")
+    check_equal([button.key for button in student.app.button if button.key], ["remove_1"], "Remove buttons left")
+    new_uploader = student.app.file_uploader(key=f"uploader_2_{student['widget_version']}")
+    check(not new_uploader.value, "The upload button came back still holding the removed file")
+    student.run()  # One more run shouldn't bring the removed photo back
+    check_equal(student["uploads"][2], None, "Slot 3 after Remove and another run")
+
+    # Put a different photo (red) in that slot. The removed blue one shouldn't reach the interview.
+    student.upload(2, file_bytes=make_photo_file("red"))
     student.click(student.button("Continue"))
     check_equal(student["stage"], "mode", "Stage after Continue")
     colors = [photo_color(photo) for photo in student["photos"]]
-    check_equal(colors, [(0, 128, 0), (0, 0, 255)], "Photos in slot order (green, then blue)")
+    check_equal(colors, [(0, 128, 0), (255, 0, 0)], "Photos in slot order (green, then the replacement red)")
 
 
 def scenario_odd_replies():

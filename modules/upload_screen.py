@@ -84,3 +84,28 @@ def show_upload_slot(slot, config):
     else:
         with st.container(height=200, horizontal_alignment="center", vertical_alignment="center", border=False):
             st.image(upload["image"])
+        # Lets the student take a photo back out, to pick a different one.
+        # (Streamlit's uploader has its own X for this, but we stop drawing the uploader once it has a photo.)
+        st.button(
+            "Remove",
+            icon=":material/close:",  # An X
+            type="tertiary",  # Looks like plain text: no border or background
+            width="stretch",  # As wide as the column, which centers it under the photo
+            key=f"remove_{slot}",
+            on_click=remove_upload,
+            args=(slot,),  # What Streamlit passes to remove_upload()
+        )
+
+
+def remove_upload(slot):
+    """Empty one slot, so its upload button comes back.
+
+    This is a "callback": Streamlit runs it right when Remove is clicked, before rerunning the script.
+    So the rerun already draws the empty slot, and we don't need an extra st.rerun().
+    """
+    # Forget the photo: both the version shown on screen and the JPEG for the LLM live in this one entry.
+    # (st.session_state["photos"] is only filled in when the student presses Continue, so there's nothing to clear there.)
+    st.session_state["uploads"][slot] = None
+    # Give the uploaders new keys, so this slot's uploader starts empty. With its old key, Streamlit could
+    # still be holding the removed file, and we'd load it straight back in.
+    st.session_state["widget_version"] += 1
