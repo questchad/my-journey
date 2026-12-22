@@ -71,7 +71,11 @@ def show_summary_screen(config, llm_client, elevenlabs_client):
 
     st.markdown(SUMMARY_SCREEN_CSS, unsafe_allow_html=True)
     show_title("My Journey", font_size=124)
-    # There's no on-screen invitation to edit: the interviewer's goodbye says it (INSTRUCTION_GOODBYE in config.yml)
+    # There's no on-screen invitation to edit: the interviewer's goodbye says it (INSTRUCTION_GOODBYE in config.yml).
+    # In a text chat, the goodbye is shown here, above the photos, so the student reads it first. Reserve its spot
+    # now, and fill it in at the end (say_goodbye(), below), because getting the goodbye is slow and the photos
+    # and summary shouldn't wait for it. In a voice chat the spot stays empty and takes up no room.
+    goodbye_area = st.container()
 
     # The montage: each photo with its word underneath
     with st.container(key="summary_words"):
@@ -98,7 +102,7 @@ def show_summary_screen(config, llm_client, elevenlabs_client):
         width="stretch",
     )
 
-    say_goodbye(config, llm_client, elevenlabs_client)
+    say_goodbye(config, llm_client, elevenlabs_client, goodbye_area)
 
 
 def show_editable_text(piece, text):
@@ -180,8 +184,9 @@ def cancel_edit():
     st.session_state["editing"] = None
 
 
-def say_goodbye(config, llm_client, elevenlabs_client):
-    """The interviewer's goodbye. In a voice chat, speak it once. In a text chat, show it as a chat bubble.
+def say_goodbye(config, llm_client, elevenlabs_client, goodbye_area):
+    """The interviewer's goodbye. In a voice chat, speak it once. In a text chat, show it as a chat bubble
+    in goodbye_area, the spot show_summary_screen() reserved above the photos.
 
     The student can click a pencil while the goodbye is still being prepared. Streamlit then stops this run partway
     and starts a new one. So we save each step in the "goodbye" dictionary as soon as it's done, and the new run
@@ -205,14 +210,18 @@ def say_goodbye(config, llm_client, elevenlabs_client):
             + f". And this summary: {summary['overall_summary']}"
         )
         goodbye_instruction = f"{config['INSTRUCTION_GOODBYE']}\n\n{on_screen}"
-        with st.spinner(text=""):
+        # The spinner shows where the goodbye will appear: in its spot above the photos for a text chat, and
+        # here at the bottom for a voice chat, where nothing will be shown.
+        spinner_area = st.container() if is_voice_chat else goodbye_area
+        with spinner_area, st.spinner(text=""):
             goodbye["text"] = ask_interviewer(llm_client, config, messages, goodbye_instruction)
             if is_voice_chat:
                 goodbye["audio"] = text_to_speech(elevenlabs_client, goodbye["text"], config)
 
     if not is_voice_chat:
-        # Drawn on every run, because Streamlit removes anything a new run doesn't draw again
-        with st.chat_message("assistant", avatar=INTERVIEWER_AVATAR):
+        # Drawn on every run, because Streamlit removes anything a new run doesn't draw again.
+        # "with goodbye_area" puts it in the spot reserved above the photos.
+        with goodbye_area, st.chat_message("assistant", avatar=INTERVIEWER_AVATAR):
             st.text(goodbye["text"])  # Not st.markdown, which could turn "$5 of your $20" into a math formula
     elif not goodbye["spoken"]:
         if goodbye["audio"] is None:

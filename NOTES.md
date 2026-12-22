@@ -9,7 +9,7 @@ Decisions made while building this prototype, newest first. For what the app doe
 
 **The summary asks for 1 or 2 words per photo** (`INSTRUCTION_SUMMARY`), not exactly one. Names in the code are unchanged (`photo_words`).
 
-**Summary screen:** an empty word shows only its pencil (with a tooltip), not "Add a word". The on-screen line inviting the student to edit is gone. The interviewer's goodbye says it instead (`INSTRUCTION_GOODBYE`).
+**Summary screen:** an empty word shows only its pencil (with a tooltip), not "Add a word". The on-screen line inviting the student to edit is gone. The interviewer's goodbye says it instead (`INSTRUCTION_GOODBYE`). In a text chat, the goodbye bubble is above the photos, so the student reads it first: `show_summary_screen()` reserves an empty `st.container()` under the title, and `say_goodbye()` fills it at the end, because the goodbye is the slow step and the photos shouldn't wait for it. The photos move down when it arrives.
 
 ## 2026-12-22: Text chat layout: typing box under the chat, and a quiet skip button
 In testing, the eye went to the skip button before the typing box, and the typing box, pinned to the bottom of the window, was far from the interviewer's message. Changes:
