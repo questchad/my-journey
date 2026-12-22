@@ -183,25 +183,39 @@ def show_interview_screen(config, llm_client, elevenlabs_client):
 
     # The interviewer's turn, if it's their turn, and then the student's
     if is_text_chat:
-        show_text_chat(config, llm_client)
+        show_text_chat_and_skip(config, llm_client)
     else:
         show_voice_chat(config, llm_client, elevenlabs_client)
+        show_skip_button(config)
 
-    # The way to move on early. It's there if needed, but rarely used, so it's kept quiet: gray (SKIP_BUTTON_CSS),
-    # and at the bottom right, where "next" buttons usually are, and away from the mic in the middle.
-    if is_text_chat:
-        st.space("small")  # Some room below the typing box, so it isn't pressed when aiming for the send arrow
+
+# A "fragment" is a part of the screen that Streamlit can rerun by itself. When the student sends a message,
+# only this function runs again: the title and photo above stay exactly as they are. Without this, every
+# message redrew the whole screen, which made it flash and jump to the top.
+# Moving to the next photo or the summary still redraws everything: st.rerun() reruns the whole app.
+@st.fragment
+def show_text_chat_and_skip(config, llm_client):
+    show_text_chat(config, llm_client)
+    st.space("small")  # Some room below the typing box, so Skip isn't pressed when aiming for the send arrow
+    # The skip button is in the fragment too, so that pressing it is handled here, right away
+    show_skip_button(config)
+
+
+def show_skip_button(config):
+    """The way to move on early. It's there if needed, but rarely used, so it's kept quiet: gray (SKIP_BUTTON_CSS),
+    and at the bottom right, where "next" buttons usually are, and away from the mic in the middle."""
+    photos = st.session_state["photos"]
     st.markdown(SKIP_BUTTON_CSS, unsafe_allow_html=True)
     with st.container(horizontal_alignment="right", key="skip_button"):
         # "Skip to next photo" tells the student that what they've said about this photo is kept: we move on,
         # nothing is thrown away. After the last photo there's no next one, and the summary follows.
-        is_last_photo = photo_num == len(photos) - 1
+        is_last_photo = st.session_state["photo_num"] == len(photos) - 1
         skip_clicked = st.button("Finish exercise now" if is_last_photo else "Skip to next photo")
     if skip_clicked:
         # Tell the interviewer what happened. (The API also needs a student message before the next instruction.)
         st.session_state["messages"].append({"role": "user", "content": config["SKIP_MESSAGE"]})
         go_to_next_photo(config)
-        st.rerun()
+        st.rerun()  # Reruns the whole app, not just the fragment, so the next photo or the summary is drawn
 
 
 def show_voice_chat(config, llm_client, elevenlabs_client):

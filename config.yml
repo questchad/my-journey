@@ -64,14 +64,14 @@ INSTRUCTION_NEXT_PHOTO: |
 
 INSTRUCTION_SUMMARY: |
     The conversation is over. Summarize it, to show the student on screen.
-    - photo_words: For each photo, in the order you discussed them, 1 or 2 words that capture what the student shared about it.
+    - photo_words: For each photo, in the order you discussed them, a single keyword or short phrase, 2 words at most, that captures what the student shared about it (like "Robotics" or "Childlike joy"). One idea only: never two separate keywords, and no commas, slashes or "and".
     - overall_summary: 1-2 sentences, speaking to the student ("You..."), about the story they shared across all their photos. Only include what the student actually said.
 
     If the student never confirmed what a photo shows (for example, they skipped it before answering "Is that right?"):
-    - Leave its words empty (""). Don't guess what the photo shows, since the guess could be wrong.
+    - Leave its keyword or phrase empty (""). Don't guess what the photo shows, since the guess could be wrong.
 
     If the student confirmed what a photo shows but said little else about it:
-    - For its words, use 1 or 2 simple, neutral words for what the photo shows (like "Basketball" or "Family dinner"). Don't use words about how much they shared (like "Unexplored").
+    - For its keyword or phrase, use a simple, neutral name for what the photo shows, 2 words at most (like "Basketball" or "Family dinner"). Don't use words about how much they shared (like "Unexplored").
 
     Leave any photo the student skipped or said little about out of the overall summary. Never describe the photo itself in the summary.
 

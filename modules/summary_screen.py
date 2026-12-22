@@ -205,7 +205,7 @@ def say_goodbye(config, llm_client, elevenlabs_client, goodbye_area):
         # The goodbye is added to the conversation with what's on screen, so the interviewer can refer to it
         summary = st.session_state["summary"]
         on_screen = (
-            "On screen now, the student sees 1 or 2 words for each photo: "
+            "On screen now, the student sees a keyword or short phrase for each photo: "
             + ", ".join(f"Photo {number}: {word}" for number, word in enumerate(summary["photo_words"], start=1))
             + f". And this summary: {summary['overall_summary']}"
         )

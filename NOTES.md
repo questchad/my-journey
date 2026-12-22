@@ -1,6 +1,18 @@
 # Notes
 Decisions made while building this prototype, newest first. For what the app does and why, see DESIGN-DOC.md.
 
+## 2026-12-22: The text chat is a fragment, so sending a message doesn't redraw the whole screen
+Sending a message in the text chat made the whole screen flash and jump to the top. Every message reran the whole script, and the rule that hides leftovers (`[data-stale="true"]`, 2026-11-30 entry) hid the title, photo and chat until each was redrawn. With everything hidden the page had no height, so the browser scrolled to the top.
+
+**Fix:** the chat, typing box and skip button are in `show_text_chat_and_skip()`, an `@st.fragment`. A widget inside a fragment reruns only the fragment, so the title and photo are never touched. Details:
+- Moving on still redraws everything: `st.rerun()` inside a fragment reruns the whole app by default. `handle_answer()` and the skip button rely on that.
+- The skip button is inside the fragment, so pressing it is handled right away. Outside, a press would first rerun the whole script, interviewer's turn included, before reaching the button's code.
+- A fragment can't draw into containers made outside it, so the chat and typing areas are made inside.
+- Voice chat isn't a fragment: each answer there already has a spinner and new audio.
+- **Not covered by the automated test.** AppTest reruns the whole script each time, so it never runs the fragment by itself. Check by eye after changes here.
+
+**Also:** the summary's per-photo text is now "a single keyword or short phrase, 2 words at most", one idea, not two keywords joined by a comma (`INSTRUCTION_SUMMARY`). The upload screen's intro ends "Please don't upload photos with people in them", and uses `text-wrap: balance` for even line lengths.
+
 ## 2026-12-22: Student messages on the right, 1 or 2 words per photo, and a quieter summary screen
 **The student's messages sit on the right in the text chat, with no avatar,** as in most messaging apps (iMessage, WhatsApp, ChatGPT). Details:
 - Alignment is native: `st.chat_message("user", width="content")` inside `st.container(horizontal_alignment="right")`.

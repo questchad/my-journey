@@ -33,9 +33,11 @@ div[data-testid="stFileUploaderDropzone"] {
 
 def show_upload_screen(config):
     show_title("My Journey", font_size=124)
-    # The f before the text lets us fill in the number from config.yml, so it always matches the number of slots below
+    # The f before the text lets us fill in the number from config.yml, so it always matches the number of slots below.
+    # "text-wrap: balance" asks the browser to make the lines about the same length, rather than filling each
+    # line and leaving a few words alone on the last one.
     st.markdown(
-        f"""<div style="text-align: center; font-size: 22px">We want to get to know you. Please upload photos of up to {config["MAX_PHOTOS"]} things that matter to you. You can share any photo, except please no photos of people.</div>""",
+        f"""<div style="text-align: center; font-size: 22px; text-wrap: balance">We want to get to know you. Please upload photos of up to {config["MAX_PHOTOS"]} things that matter to you. Please don't upload photos with people in them.</div>""",
         unsafe_allow_html=True,
     )
     st.markdown(UPLOAD_SCREEN_CSS, unsafe_allow_html=True)
