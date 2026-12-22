@@ -1,6 +1,9 @@
 # Notes
 Decisions made while building this prototype, newest first. For what the app does and why, see DESIGN-DOC.md.
 
+## 2026-12-22: The student's words are logged in both chat modes
+The log showed the student's words only in voice chats, because the one line that logged them was in the speech-to-text step (`transcribe()`), which a text chat never runs. Now `handle_answer()`, where both modes meet, logs "Student: ...". The skip button logs its message the same way, since it doesn't go through `handle_answer()`. The "STT:" line is timing only, so a voice chat doesn't log the words twice.
+
 ## 2026-12-22: The interviewer's reasoning showed up in a reply; the prompt now forbids it
 A tester's text chat showed "The student alluded to a hard time, so a gentle invitation to share is appropriate." above the interviewer's question. It wasn't hidden thinking getting through: `reply_text()` and the streaming code only use text blocks. The model wrote the sentence in the reply itself.
 

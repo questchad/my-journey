@@ -39,6 +39,7 @@ Python, like changing a dictionary or list we already took out of session_state.
   1. Before a slow step, take what we need out of session_state.
   2. Save the slow step's result in the dictionary right away, with no st.anything in between.
 """
+from loguru import logger
 import streamlit as st
 
 from modules.audio import play_audio, text_to_speech, transcribe
@@ -214,6 +215,7 @@ def show_skip_button(config):
     if skip_clicked:
         # Tell the interviewer what happened. (The API also needs a student message before the next instruction.)
         st.session_state["messages"].append({"role": "user", "content": config["SKIP_MESSAGE"]})
+        logger.info(f"Student: {config['SKIP_MESSAGE']}")
         go_to_next_photo(config)
         st.rerun()  # Reruns the whole app, not just the fragment, so the next photo or the summary is drawn
 
@@ -388,6 +390,8 @@ def save_typed_answer(box_key):
 def handle_answer(answer, config):
     """Add the student's answer (text, in both modes) to the conversation, and set up what the interviewer does next."""
     st.session_state["messages"].append({"role": "user", "content": answer})
+    # Logged here, where voice and text chats meet, so the log shows both sides of the conversation in either mode
+    logger.info(f"Student: {answer}")
 
     if st.session_state["questions_asked"] < st.session_state["max_questions_per_photo"]:  # Set in the sidebar
         st.session_state["questions_asked"] += 1
