@@ -1,8 +1,7 @@
-"""The upload screen: the student uploads up to 4 photos, one per age range."""
+"""The upload screen: the student uploads up to 3 photos (MAX_PHOTOS in config.yml) of things that matter to them."""
 import streamlit as st
 
 from modules.image import process_image
-from modules.interview_screen import start_interview
 from modules.utils import show_title
 
 # CSS (styling) for this screen
@@ -33,43 +32,43 @@ div[data-testid="stFileUploaderDropzone"] {
 
 
 def show_upload_screen(config):
-    show_title("Your Journey", font_size=124)
+    show_title("My Journey", font_size=124)
+    # The f before the text lets us fill in the number from config.yml, so it always matches the number of slots below
     st.markdown(
-        '<div style="text-align: center; font-size: 22px">Please upload photos from different times in your life.</div>',
+        f"""<div style="text-align: center; font-size: 22px">We want to get to know you. Please upload photos of up to {config["MAX_PHOTOS"]} things that matter to you. You can share any photo, except please no photos of people.</div>""",
         unsafe_allow_html=True,
     )
     st.markdown(UPLOAD_SCREEN_CSS, unsafe_allow_html=True)
     st.space(size="large")
 
-    # A 2x2 grid, one spot ("slot") per age range. The key lets the CSS above target this grid only.
+    # One row of upload spots ("slots"), one column each. The key lets the CSS above target this row only.
+    # Centering vertically lines up the upload buttons with the middle of any photos beside them.
     with st.container(key="upload_grid"):
-        row1 = st.columns(2, gap="large")
-        row2 = st.columns(2, gap="large")
-        for slot, (column, caption) in enumerate(zip(row1 + row2, config["IMAGE_CAPTIONS"])):
+        columns = st.columns(config["MAX_PHOTOS"], gap="medium", vertical_alignment="center")
+        for slot, column in enumerate(columns):
             with column:
-                show_upload_slot(slot, caption, config)
-                st.space(size="large")
+                show_upload_slot(slot, config)
 
-    st.space(size="small")
+    st.space(size="large")
     _, _, center, _, _ = st.columns(5)
     if center.button("Continue", width=150):
-        # Keep only the slots that have a photo, in age order
+        # Keep only the slots that have a photo, in slot order (left to right)
         photos = [upload for upload in st.session_state["uploads"] if upload is not None]
         if photos:
-            start_interview(photos, config)
+            st.session_state["photos"] = photos
+            st.session_state["stage"] = "mode"  # Next screen: choose voice or text
             st.rerun()
         else:
             st.warning("Please upload at least one photo before continuing.")
 
 
-def show_upload_slot(slot, caption, config):
-    """One age range: its caption, then either an upload button or the photo uploaded there."""
-    st.markdown(f'<div style="font-size: 28px; margin-bottom: 22px">{caption}</div>', unsafe_allow_html=True, text_alignment="center")
+def show_upload_slot(slot, config):
+    """One slot: either an upload button or the photo uploaded there."""
     upload = st.session_state["uploads"][slot]
 
     if upload is None:
         uploaded_file = st.file_uploader(
-            label=caption,
+            label=f"Photo {slot + 1}",  # Not shown, but screen readers (for blind users) read it aloud
             label_visibility="hidden",
             type=config["IMAGE_TYPES"],
             key=f"uploader_{slot}_{st.session_state['widget_version']}",
@@ -80,7 +79,7 @@ def show_upload_slot(slot, caption, config):
                 # The error stays on screen until the student removes the file and picks another
                 st.error("Sorry, a problem occurred loading your image file. Could you try another image?")
             else:
-                st.session_state["uploads"][slot] = {"caption": caption, "image": processed["image"], "jpeg": processed["jpeg"]}
+                st.session_state["uploads"][slot] = {"image": processed["image"], "jpeg": processed["jpeg"]}
                 st.rerun()  # Redraw, so the photo replaces the upload button
     else:
         with st.container(height=200, horizontal_alignment="center", vertical_alignment="center", border=False):

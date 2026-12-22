@@ -1,12 +1,6 @@
 # Flow
 MAX_QUESTIONS_PER_IMAGE: 4 # Follow-up questions per photo. The starting value for the setting in the sidebar.
-
-# Appearance
-IMAGE_CAPTIONS:
-    - "Age 1-5"
-    - "Age 6-10"
-    - "Age 11-15"
-    - "Current"
+MAX_PHOTOS: 3 # How many photos a student can upload
 
 DEBUG: FALSE
 
@@ -27,7 +21,7 @@ SYSTEM_ROLE: |
     
 INSTRUCTION_WELCOME: |
     1. Welcome the user to this activity with "Hey thanks for doing this activity and sharing [[IMAGE OR IMAGES]]"
-    2. The student has chosen to share an image to represent the part of their life from [[AGE FOR IMAGE]]. The image is in the student's latest message. Identify the image in a sentence; do not describe the image's visual details, just give it a brief identification (like "a young person playing basketball" or "a Charizard EX card"), to confirm you understand it. 
+    2. The student has chosen to share an image of something that matters to them. The image is in the student's latest message. Identify the image in a sentence; do not describe the image's visual details, just give it a brief identification (like "a basketball court in a city" or "a Charizard EX card"), to confirm you understand it. 
     3. Then ask, "Is that right?"
 
 INSTRUCTION_CHAT: |
@@ -62,10 +56,10 @@ INSTRUCTION_CHAT: |
 
 
 INSTRUCTION_NEXT_PHOTO: |
-    Now move on to the next image the student chose, which represents the part of their life from [[AGE FOR IMAGE]]. The image is in the student's latest message.
+    Now move on to the next image the student chose, which shows something else that matters to them. The image is in the student's latest message.
     1. Before moving on, briefly acknowledge the student's last comment about the previous photo, referring to something specific they said, or thank them for sharing it. If their last comment asked you a question, you can answer it, if you are able. Keep it to a short phrase or sentence, and don't repeat their words back at length. If they skipped the previous photo without sharing anything, don't thank them for sharing; just move on warmly, without mentioning the skip.
-    2. Then say you'd like to look at their next photo, from [[AGE FOR IMAGE]].
-    3. Identify the image in a sentence; do not describe the image's visual details, just give it a brief identification (like "a young person playing basketball" or "a Charizard EX card"), to confirm you understand it.
+    2. Then say you'd like to look at their next photo.
+    3. Identify the image in a sentence; do not describe the image's visual details, just give it a brief identification (like "a basketball court in a city" or "a Charizard EX card"), to confirm you understand it.
     4. Then ask, "Is that right?"
 
 INSTRUCTION_SUMMARY: |
@@ -82,7 +76,7 @@ INSTRUCTION_SUMMARY: |
     Leave any photo the student skipped or said little about out of the overall summary. Never describe the photo itself in the summary.
 
 INSTRUCTION_GOODBYE: |
-    Tell the student that you've reached the end of your questions, so that's the end of the conversation. On the screen now you've summarized what you heard about the photos and their story (assuming you were able to create a summary). If there is a summary, then say, "You can also download the summary if you like." Thank them for taking the time to share their story, and wish them the best.
+    Tell the student that you've reached the end of your questions, so that's the end of the conversation. On the screen now you've summarized what you heard about the photos and their story (assuming you were able to create a summary). If there is a summary, then say, "You can edit the summary if you'd like to change anything, and download it if you like." Thank them for taking the time to share their story, and wish them the best.
 
 # Sent to the interviewer, as if from the student, when they press "Skip to next photo"
 SKIP_MESSAGE: "[The student pressed the button to skip to the next photo.]"

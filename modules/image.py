@@ -79,7 +79,8 @@ def make_summary_image(photos, photo_words, overall_summary):
     photo_box = 360  # Each photo is shrunk to fit inside a square this size
     gap = 40  # Between photos
     margin = 60  # Around the edges
-    word_font = ImageFont.load_default(size=44)
+    word_font_size = 44  # The usual size of the word under each photo. Long words are drawn smaller (see below).
+    smallest_word_font_size = 14
     summary_font = ImageFont.load_default(size=32)
     summary_line_height = 44
 
@@ -106,6 +107,15 @@ def make_summary_image(photos, photo_words, overall_summary):
     x = (width - row_width) // 2
     for thumbnail, word in zip(thumbnails, photo_words):
         canvas.paste(thumbnail, (x, margin + (photo_box - thumbnail.height) // 2))
+        # The student can edit a word into something long. Shrink the font, step by step, until the word fits
+        # in its photo's width plus most of the gap, so it can't run into the next word or off the edge.
+        space_for_word = thumbnail.width + gap - 10
+        font_size = word_font_size
+        word_font = ImageFont.load_default(size=font_size)
+        # textlength() measures how wide the text would be, in pixels, in this font
+        while draw.textlength(word, font=word_font) > space_for_word and font_size > smallest_word_font_size:
+            font_size -= 2
+            word_font = ImageFont.load_default(size=font_size)
         # anchor="ma" means the x, y point is the middle-top of the text, which centers it
         draw.text((x + thumbnail.width // 2, words_top), word, font=word_font, fill="white", anchor="ma")
         x += thumbnail.width + gap

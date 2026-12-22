@@ -3,6 +3,10 @@ import os
 import streamlit as st
 import yaml
 
+# The picture beside the interviewer's chat messages: the mark from the QuestBridge logo.
+# The path is relative to the folder the app runs from, like "config.yml" below.
+INTERVIEWER_AVATAR = "assets/qb-avatar.svg"
+
 
 @st.cache_data()
 def load_config():
@@ -47,6 +51,14 @@ def apply_app_styles():
            stays on the page, grayed out, and Streamlit marks it data-stale="true".
            Hiding those means the old screen disappears as soon as the new one starts drawing. */
         [data-stale="true"] { display: none !important; }
+
+        /* Hide leftover chat bubbles from the last photo, in the interview's text chat.
+           The rule above hides the leftover text inside a bubble. But Streamlit doesn't mark the bubble around
+           the text, so its avatar would stay on screen, next to nothing, until the run ends.
+           In words, this rule says: hide any chat message that does NOT contain (":has") something fresh.
+           ".st-key-interview_chat" limits it to the container with key="interview_chat" in
+           modules/interview_screen.py. */
+        .st-key-interview_chat [data-testid="stChatMessage"]:not(:has([data-stale="false"])) { display: none; }
         </style>
         """,
         unsafe_allow_html=True,

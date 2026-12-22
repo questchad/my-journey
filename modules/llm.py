@@ -1,7 +1,7 @@
 """Talking to the LLM (Claude, through Anthropic's API).
 
 The whole conversation lives in one list, st.session_state["messages"]. Each item is a message:
-- "user": something from the student: a photo they uploaded, or the transcript of what they said
+- "user": something from the student: a photo they uploaded, or their answer (typed in a text chat, or the transcript of what they said in a voice chat)
 - "system": an instruction from this app to the interviewer, like "ask a follow-up question"
 - "assistant": the interviewer's reply
 
@@ -22,12 +22,15 @@ def load_llm_client():
     return anthropic.Anthropic()
 
 
-def photo_message(photo):
-    """A user message that shows the interviewer one of the student's photos."""
+def photo_message(photo, photo_num, photo_count):
+    """A user message that shows the interviewer one of the student's photos.
+
+    photo_num counts from 0, so we add 1 for the label: "[The student's photo 1 of 3]".
+    """
     return {
         "role": "user",
         "content": [
-            {"type": "text", "text": f"[The student's photo for: {photo['caption']}]"},
+            {"type": "text", "text": f"[The student's photo {photo_num + 1} of {photo_count}]"},
             {
                 "type": "image",
                 "source": {
