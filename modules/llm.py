@@ -1,7 +1,7 @@
 """Talking to the LLM (Claude, through Anthropic's API).
 
 The whole conversation lives in one list, st.session_state["messages"]. Each item is a message:
-- "user": something from the student: a photo they uploaded, or the transcript of what they said
+- "user": something from the student: a photo they uploaded, or their answer (typed in a text chat, or the transcript of what they said in a voice chat)
 - "system": an instruction from this app to the interviewer, like "ask a follow-up question"
 - "assistant": the interviewer's reply
 
@@ -22,12 +22,15 @@ def load_llm_client():
     return anthropic.Anthropic()
 
 
-def photo_message(photo):
-    """A user message that shows the interviewer one of the student's photos."""
+def photo_message(photo, photo_num, photo_count):
+    """A user message that shows the interviewer one of the student's photos.
+
+    photo_num counts from 0, so we add 1 for the label: "[The student's photo 1 of 3]".
+    """
     return {
         "role": "user",
         "content": [
-            {"type": "text", "text": f"[The student's photo for: {photo['caption']}]"},
+            {"type": "text", "text": f"[The student's photo {photo_num + 1} of {photo_count}]"},
             {
                 "type": "image",
                 "source": {
@@ -40,13 +43,17 @@ def photo_message(photo):
     }
 
 
-def ask_interviewer(llm_client, config, messages, instruction):
+def ask_interviewer(llm_client, config, messages, instruction, on_text=None):
     """Give the interviewer an instruction, get its reply, and add both to the conversation.
 
     Returns the reply text.
+
+    on_text is optional: a function to call with the reply so far, each time more of it arrives, so a text chat
+    can show the reply being typed out (see send_to_llm(), below). The returned text is still the final word:
+    if the LLM declines partway, it's the fallback reply, not what was shown so far.
     """
     instruction_message = {"role": "system", "content": instruction}
-    response = send_to_llm(llm_client, config, messages + [instruction_message])
+    response = send_to_llm(llm_client, config, messages + [instruction_message], on_text=on_text)
     reply = reply_text(response)
 
     if reply:
@@ -93,23 +100,43 @@ def summarize_conversation(llm_client, config, messages):
     return summary
 
 
-def send_to_llm(llm_client, config, messages, output_format=None):
-    """Send the conversation to the LLM and return its response."""
+def send_to_llm(llm_client, config, messages, output_format=None, on_text=None):
+    """Send the conversation to the LLM and return its response.
+
+    Normally we wait for the whole reply. If on_text is given, we "stream" instead: the API sends the reply in
+    small pieces as the model writes it, and we call on_text(reply so far) after each piece.
+    Either way, the response returned at the end is the same.
+    """
     output_config = {"effort": config["LLM_EFFORT"]}  # How hard the model thinks before replying. "low" keeps replies quick.
     if output_format:
         output_config["format"] = output_format
 
-    start = perf_counter()
-    response = llm_client.messages.create(
-        model=config["LLM_ID"],
-        max_tokens=16000,
-        system=config["SYSTEM_ROLE"],
-        messages=messages,
+    # The same request either way. (In Python, **request below means "pass each of these as a named argument".)
+    request = {
+        "model": config["LLM_ID"],
+        "max_tokens": 16000,
+        "system": config["SYSTEM_ROLE"],
+        "messages": messages,
         # Prompt caching: the API saves the start of the conversation (photos included) for a few minutes,
         # so the next request, which repeats it, is faster and cheaper
-        cache_control={"type": "ephemeral"},
-        output_config=output_config,
-    )
+        "cache_control": {"type": "ephemeral"},
+        "output_config": output_config,
+    }
+
+    start = perf_counter()
+    if on_text is None:
+        response = llm_client.messages.create(**request)
+    else:
+        # "with" closes the connection when we're done, even if we're stopped partway
+        with llm_client.messages.stream(**request) as stream:
+            text_so_far = ""
+            # text_stream gives only the reply's words. The model's hidden thinking comes first, and isn't included,
+            # so there's still a pause before the first word.
+            for piece in stream.text_stream:
+                text_so_far += piece
+                on_text(text_so_far)
+            # The whole response, put together from the pieces: the same thing create() returns
+            response = stream.get_final_message()
     usage = response.usage
     logger.info(
         f"LLM: {perf_counter() - start:.1f} seconds. Tokens: {usage.input_tokens} new input, "

@@ -1106,7 +1106,7 @@ wheels = [
 ]
 
 [[package]]
-name = "your-story"
+name = "my-journey"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [

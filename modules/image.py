@@ -1,8 +1,18 @@
 import io
-import textwrap
 
 from loguru import logger
 from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+# The font for the download image: Poppins, the same font the app uses on screen (set in .streamlit/config.toml),
+# so the download matches what the student saw. It's a free font; its license is beside it, in OFL.txt.
+# On screen, the browser fetches Poppins from Google. This image is drawn here, by Python, which can only use
+# a font file kept in the project.
+# It covers English, Spanish and other Western European languages (accents, ñ, ¿, ¡), and Hindi.
+# It doesn't cover emoji, Vietnamese, Cyrillic, Greek, Chinese or Arabic, which show as boxes.
+# The path is relative to the folder the app runs from, like "config.yml".
+SUMMARY_IMAGE_FONT = "assets/fonts/Poppins-Regular.ttf"  # For the overall summary
+# A bolder version ("weight" 600) for the word under each photo, as on the summary screen
+SUMMARY_IMAGE_WORD_FONT = "assets/fonts/Poppins-SemiBold.ttf"
 
 
 def process_image(uploaded_file, slot, config):
@@ -79,8 +89,9 @@ def make_summary_image(photos, photo_words, overall_summary):
     photo_box = 360  # Each photo is shrunk to fit inside a square this size
     gap = 40  # Between photos
     margin = 60  # Around the edges
-    word_font = ImageFont.load_default(size=44)
-    summary_font = ImageFont.load_default(size=32)
+    word_font_size = 44  # The usual size of the word under each photo. Long words are drawn smaller (see below).
+    smallest_word_font_size = 14
+    summary_font = ImageFont.truetype(SUMMARY_IMAGE_FONT, size=32)
     summary_line_height = 44
 
     # Shrink copies of the photos to fit the box
@@ -93,8 +104,8 @@ def make_summary_image(photos, photo_words, overall_summary):
     row_width = sum(t.width for t in thumbnails) + gap * (len(thumbnails) - 1)
     width = max(row_width + 2 * margin, 900)
 
-    # Wrap the summary into lines that fit the width. Each character is roughly 17 pixels wide at size 32.
-    summary_lines = textwrap.wrap(overall_summary, width=(width - 2 * margin) // 17)
+    # Wrap the summary into lines that fit between the margins
+    summary_lines = wrap_text(overall_summary, summary_font, max_width=width - 2 * margin)
     words_top = margin + photo_box + 20
     summary_top = words_top + 100
     height = summary_top + len(summary_lines) * summary_line_height + margin
@@ -106,6 +117,15 @@ def make_summary_image(photos, photo_words, overall_summary):
     x = (width - row_width) // 2
     for thumbnail, word in zip(thumbnails, photo_words):
         canvas.paste(thumbnail, (x, margin + (photo_box - thumbnail.height) // 2))
+        # The student can edit a word into something long. Shrink the font, step by step, until the word fits
+        # in its photo's width plus most of the gap, so it can't run into the next word or off the edge.
+        space_for_word = thumbnail.width + gap - 10
+        font_size = word_font_size
+        word_font = ImageFont.truetype(SUMMARY_IMAGE_WORD_FONT, size=font_size)
+        # textlength() measures how wide the text would be, in pixels, in this font
+        while draw.textlength(word, font=word_font) > space_for_word and font_size > smallest_word_font_size:
+            font_size -= 2
+            word_font = ImageFont.truetype(SUMMARY_IMAGE_WORD_FONT, size=font_size)
         # anchor="ma" means the x, y point is the middle-top of the text, which centers it
         draw.text((x + thumbnail.width // 2, words_top), word, font=word_font, fill="white", anchor="ma")
         x += thumbnail.width + gap
@@ -116,3 +136,35 @@ def make_summary_image(photos, photo_words, overall_summary):
     png = io.BytesIO()
     canvas.save(png, format="PNG")
     return png.getvalue()
+
+
+def wrap_text(text, font, max_width):
+    """Split text into lines that are each at most max_width pixels wide in this font. Returns a list of lines.
+
+    Letters have different widths ("i" is narrower than "m"), so we measure each line as it would be drawn,
+    rather than counting characters.
+    """
+    lines = []
+    line = ""  # The line being built
+    for word in text.split():  # split() also drops line breaks and repeated spaces
+        longer_line = f"{line} {word}" if line else word
+        # getlength() measures how wide the text would be, in pixels, in this font
+        if font.getlength(longer_line) <= max_width:
+            line = longer_line
+            continue
+
+        # The word doesn't fit, so finish this line and start the next one with the word
+        if line:
+            lines.append(line)
+        # A "word" too long for a whole line (say, 100 letters with no spaces) is cut into pieces that fit
+        while font.getlength(word) > max_width:
+            letters_that_fit = len(word) - 1
+            while letters_that_fit > 1 and font.getlength(word[:letters_that_fit]) > max_width:
+                letters_that_fit -= 1
+            lines.append(word[:letters_that_fit])
+            word = word[letters_that_fit:]
+        line = word
+
+    if line:
+        lines.append(line)
+    return lines
